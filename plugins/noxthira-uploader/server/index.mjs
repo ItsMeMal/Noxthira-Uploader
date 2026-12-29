@@ -9,7 +9,7 @@ const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl"];
 const CHUNK_SIZE = 8 * 1024 * 1024;
 const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024;
-const MAX_VIDEO_SIZE = 256 * 1024 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 256_000_000_000;
 
 const env = process.env;
 const workspaceRoot = path.resolve(env.CLAUDE_PROJECT_DIR || process.cwd());
@@ -282,7 +282,8 @@ async function queryUploadOffset(job) {
     headers: {
       authorization: `Bearer ${await accessToken()}`,
       "content-range": `bytes */${job.size_bytes}`
-    }
+    },
+    body: Buffer.alloc(0)
   });
   if (response.status === 200 || response.status === 201) {
     const result = await response.json();
@@ -442,7 +443,7 @@ function publicJob(job) {
 
 async function startUpload(args) {
   const { filePath, size } = await resolveWorkspaceFile(args.file_path);
-  if (size <= 0 || size > MAX_VIDEO_SIZE) throw new Error("Video file is empty or exceeds YouTube's 256 GiB limit.");
+  if (size <= 0 || size > MAX_VIDEO_SIZE) throw new Error("Video file is empty or exceeds YouTube's 256 GB limit.");
   if (!args.title?.trim() || args.title.length > 100) throw new Error("title must contain 1-100 characters.");
   if ((args.description || "").length > 5000) throw new Error("description cannot exceed 5,000 characters.");
   if (args.tags?.length > 500) throw new Error("tags cannot contain more than 500 entries.");

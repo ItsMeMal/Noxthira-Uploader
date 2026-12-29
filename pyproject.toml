@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "noxthira-uploader"
+version = "0.1.0"
+description = "Self-hosted YouTube publishing service with a remote MCP interface."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "ItsMeMal" }]
+dependencies = [
+  "mcp>=2.4.0,<3.0.0",
+  "starlette>=0.46.0",
+  "uvicorn[standard]>=0.34.0",
+  "pydantic-settings>=2.7.0",
+  "google-api-python-client>=2.160.0",
+  "google-auth-oauthlib>=1.2.1",
+  "google-auth-httplib2>=0.2.0",
+  "cryptography>=44.0.0",
+  "anyio>=4.8.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3.0", "pytest-cov>=6.0.0", "ruff>=0.9.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/noxthira_uploader"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]

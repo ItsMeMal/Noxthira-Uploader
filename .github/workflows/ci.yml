@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Compile
+        run: python -m compileall -q src scripts
+      - name: Import MCP server
+        env:
+          PYTHONPATH: src
+          MCP_PATH_SECRET: test-only-secret-that-is-long-enough-123456
+          APP_BASE_URL: http://localhost:8000
+          DATABASE_PATH: /tmp/noxthira-uploader-ci.sqlite3
+          UPLOAD_DIR: /tmp/noxthira-uploader-ci-uploads
+        run: python -c "import noxthira_uploader.server; print('MCP server import OK')"
+      - name: Test
+        env:
+          PYTHONPATH: src
+        run: pytest

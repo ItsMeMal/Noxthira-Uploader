@@ -341,7 +341,7 @@ async def youtube_create_upload_session(
     tags: list[str] | None = None,
     category_id: str = "22",
     privacy_status: Literal["private", "unlisted", "public"] = "private",
-    made_for_kids: bool = False,
+    made_for_kids: bool | None = None,
     notify_subscribers: bool = False,
     publish_at: str | None = None,
 ) -> dict[str, Any]:

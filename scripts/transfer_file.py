@@ -67,15 +67,16 @@ def main() -> int:
                     print(f"Transferred {offset:,}/{total:,} bytes ({offset / total:.1%})")
                     break
                 except urllib.error.HTTPError as exc:
-                    if exc.code == 409:
-                        state = request_json(args.url)
-                        new_offset = int(state.get("received_bytes", 0))
-                        if state.get("status") == "ready":
-                            print("Upload already complete.")
-                            return 0
-                        if new_offset != offset:
-                            offset = new_offset
-                            break
+                    if exc.code != 409:
+                        raise
+                    state = request_json(args.url)
+                    new_offset = int(state.get("received_bytes", 0))
+                    if state.get("status") == "ready":
+                        print("Upload already complete.")
+                        return 0
+                    if new_offset != offset:
+                        offset = new_offset
+                        break
                     attempts += 1
                     if attempts >= 5:
                         raise

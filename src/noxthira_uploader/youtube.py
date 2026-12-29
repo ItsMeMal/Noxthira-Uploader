@@ -58,8 +58,9 @@ class YouTubeService:
             snippet["tags"] = tags
         status: dict[str, Any] = {
             "privacyStatus": metadata.get("privacy_status", "private"),
-            "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False)),
         }
+        if metadata.get("made_for_kids") is not None:
+            status["selfDeclaredMadeForKids"] = bool(metadata["made_for_kids"])
         publish_at = metadata.get("publish_at")
         if publish_at:
             status["privacyStatus"] = "private"

@@ -33,7 +33,7 @@ jobs:
           mkdir -p dist
           cd plugins/noxthira-uploader
           zip -r ../../dist/noxthira-uploader-plugin.zip . -x 'tests/*'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noxthira-uploader-plugin
           path: dist/noxthira-uploader-plugin.zip

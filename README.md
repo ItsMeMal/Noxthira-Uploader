@@ -1,218 +1,148 @@
 # Noxthira Uploader
 
-Self-hosted YouTube publishing for Claude Code, exposed as a remote Model Context Protocol (MCP) server.
+**A real Claude Code plugin for publishing videos from Claude Code Web to YouTube.**
 
-Noxthira Uploader lets Claude create video assets in a cloud workspace, transfer them to your own server, and publish them to the YouTube channel you authorize. It does not depend on a third-party social publishing platform.
+Noxthira Uploader is installed as a plugin in your Claude account. Its MCP server runs inside the Claude Code session, reads the generated video from the active workspace, and uploads it directly to YouTube through YouTube Data API v3.
 
-## Features
+**No Docker. No VPS. No public MCP server. No separate uploader deployment.**
 
-- Remote MCP over Streamable HTTP.
-- Google OAuth 2.0 with encrypted, persistent credentials.
-- Resumable transfer from a Claude Code workspace to your server.
-- Resumable upload from your server to YouTube.
-- Private, unlisted, and public publishing.
-- Scheduled publication using YouTube's publishAt field.
-- Channel information and recent video listing.
-- Video title, description, tag, category, and visibility updates.
-- JPEG/PNG thumbnail transfer and publishing.
-- Upload job status and progress tracking.
-- Docker deployment with persistent storage and a health check.
+## What it includes
+
+- Installable Claude Code plugin with bundled MCP tools and skills.
+- Direct video upload from the active Claude Code workspace.
+- YouTube resumable upload in 8 MiB chunks.
+- Persistent upload job state across plugin updates.
+- Resume interrupted uploads when the YouTube resumable session is still valid.
+- Private, unlisted, and public visibility.
+- Optional scheduled publishing.
+- Channel information and recent uploads.
+- Update video title, description, tags, category, and visibility.
+- Upload a JPEG or PNG thumbnail.
+- Google OAuth credentials stored as sensitive plugin configuration values.
+- No external npm packages or runtime dependency installation.
 
 ## Architecture
 
-Claude Code Web -> Noxthira Remote MCP -> temporary video storage -> YouTube Data API v3 -> your channel.
+Claude Code Web session -> Noxthira Uploader plugin -> bundled local MCP process -> YouTube Data API v3.
 
-The MCP tool call does not carry a large MP4 payload. It creates a short-lived, single-use upload URL. Claude Code transfers the file from its cloud workspace to that URL, then starts the YouTube upload through MCP. The transfer endpoint accepts Content-Range chunks and can resume from the last confirmed byte offset.
+The plugin's MCP process runs in the Claude Code session environment. The video file does not need to be copied to a separate server. The plugin reads only files inside the active workspace.
 
-## Requirements
+## Install in Claude Code Web
 
-- A Linux server or VPS reachable over public HTTPS.
-- Docker Engine and Docker Compose.
-- A domain name pointed at the server.
-- A Google Cloud project with YouTube Data API v3 enabled.
-- A Google OAuth 2.0 Web application client.
-- Claude Code with access to custom connectors / remote MCP servers.
+1. Open [Claude Customize](https://claude.ai/customize/plugins).
+2. Open **Plugins** and choose **Add marketplace**.
+3. Add the GitHub marketplace repository: `ItsMeMal/Noxthira-Uploader`.
+4. Find **Noxthira Uploader** in that marketplace and add it to your account.
+5. Start a **new Claude Code Web session** so the account plugin is loaded.
 
-## 1. Configure Google OAuth
+You can also upload a plugin ZIP directly. Download the `noxthira-uploader-plugin` artifact from the repository's latest successful GitHub Actions run, extract it, and upload the contents of `plugins/noxthira-uploader/` as a plugin.
 
-1. Open Google Cloud Console and create or select a project.
-2. Enable **YouTube Data API v3**.
-3. Configure the Google Auth Platform consent screen and add your Google account as a test user while developing.
-4. Create an OAuth client ID with application type **Web application**.
-5. Add this exact authorized redirect URI: https://YOUR_DOMAIN/oauth/callback.
-6. Copy the client ID and client secret.
+Official docs: [Install plugins in cloud sessions](https://code.claude.com/docs/en/plugins/install) and [Create Claude Code plugins](https://code.claude.com/docs/en/plugins/create).
 
-Noxthira requests the youtube.force-ssl scope because the feature set includes listing and updating videos and setting thumbnails, not just uploading. This is a powerful YouTube scope: it grants broad access to view, edit, and delete YouTube videos, ratings, comments, and captions. The application itself exposes no delete-video tool.
+## One-time Google OAuth setup
 
-For a Google OAuth app left in **Testing**, Google says authorizations and refresh tokens for external test users expire after seven days when non-profile scopes are requested. Move the consent screen to Production and complete any verification Google requires before relying on long-lived unattended uploads. See Google's [OAuth refresh-token rules](https://developers.google.com/identity/protocols/oauth2) and [app audience guide](https://support.google.com/cloud/answer/15549945).
+The plugin connects to your own YouTube channel. You create OAuth credentials once; the plugin never asks you to deploy an OAuth server.
 
-## 2. Deploy the service
+### 1. Create Google OAuth credentials
 
-Clone the repository on the server:
+1. Open [Google Cloud Console](https://console.cloud.google.com/).
+2. Create or select a project.
+3. Enable **YouTube Data API v3**.
+4. Configure Google Auth Platform and add your Google account as a test user during development.
+5. Create an OAuth Client ID with application type **Desktop app**.
+6. Download its JSON client-secret file to your own computer.
+
+The plugin requests `youtube.force-ssl`. This is a broad YouTube scope that permits viewing and managing channel videos and related resources. Noxthira Uploader intentionally has no delete-video tool.
+
+### 2. Generate a refresh token on your own computer
+
+You need Node.js 20 or later on your own computer for this one-time step. Clone the repository, then run:
 
 ~~~bash
 git clone https://github.com/ItsMeMal/Noxthira-Uploader.git
 cd Noxthira-Uploader
-cp .env.example .env
+node plugins/noxthira-uploader/scripts/google-oauth-setup.mjs /path/to/client_secret.json
 ~~~
 
-Generate the two secrets. The helper uses Python's standard library and prints values to paste into .env:
+Open the Google URL printed in the terminal and approve access. The helper uses a loopback callback on your own computer and PKCE; it does not run on a VPS or public server.
 
-~~~bash
-python3 scripts/generate_secrets.py
-~~~
+It prints three values:
 
-Set these values in .env:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REFRESH_TOKEN`
 
-- APP_BASE_URL: public HTTPS origin, for example https://uploader.example.com.
-- MCP_PATH_SECRET: the generated long random path secret.
-- TOKEN_ENCRYPTION_KEY: the generated Fernet key. Back it up securely. Losing it makes stored OAuth credentials unreadable.
-- GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET: from Google Cloud.
-- GOOGLE_REDIRECT_URI: exactly https://uploader.example.com/oauth/callback.
+Keep these values private. Do not paste them into chat, issues, commits, or screenshots.
 
-Then start the container:
+### 3. Configure the plugin
 
-~~~bash
-docker compose up -d --build
-docker compose logs -f
-~~~
+In Claude, open **Customize -> Plugins -> Noxthira Uploader -> Configure** and enter the three values. All three fields are marked sensitive and are stored through Claude's plugin credential configuration, not in the repository.
 
-The service listens on 127.0.0.1:8000 on the host. Persistent database and video transfer files live in the noxthira_uploader_data Docker volume.
+Start a new Claude Code Web session, then call `youtube_connection_status`. The tool should return your channel name and ID.
 
-### Reverse proxy example (Caddy)
+**Google OAuth testing note:** refresh tokens issued to an external user while a Google OAuth consent screen is in Testing mode may expire after seven days for non-basic scopes. Move your OAuth app to Production and complete any verification Google requires before relying on long-lived publishing. See [Google OAuth 2.0](https://developers.google.com/identity/protocols/oauth2) and [OAuth app publishing status](https://support.google.com/cloud/answer/15549945).
 
-~~~text
-uploader.example.com {
-    reverse_proxy 127.0.0.1:8000
-}
-~~~
+## Publish a video
 
-Point DNS at the server and allow inbound ports 80 and 443. Caddy provisions HTTPS automatically. Do not expose port 8000 directly to the public internet.
+Ask Claude Code Web to publish the video. A typical flow is:
 
-Check health:
+1. Generate the final video inside the current Claude Code workspace.
+2. Ask Claude to call `youtube_upload_video` with the exact workspace file path and metadata.
+3. The tool starts a resumable upload and returns a `job_id`.
+4. Claude polls `youtube_upload_status` until the job is `complete` or `failed`.
+5. The result includes the verified YouTube URL and video ID.
 
-~~~bash
-curl https://uploader.example.com/healthz
-~~~
+Default privacy is **private**. Claude must not set a video to public unless you explicitly request it.
 
-## 3. Connect Claude Code Web
+For scheduled publication, supply a future ISO 8601 datetime with an explicit timezone, such as `2027-01-05T19:00:00+07:00`. YouTube scheduled videos remain private until the scheduled time.
 
-The MCP endpoint is:
-
-~~~text
-https://YOUR_DOMAIN/mcp/YOUR_MCP_PATH_SECRET
-~~~
-
-Add it as a custom connector in Claude at [Settings -> Connectors](https://claude.ai/customize/connectors). Use the exact HTTPS MCP endpoint above. This is a private, no-login connector whose unguessable path acts as its access credential; keep the URL secret and rotate MCP_PATH_SECRET if it leaks.
-
-After connecting the account-level connector, start a new Claude Code Web session or reload the connectors. Claude Code sessions can use connectors configured in claude.ai. See the official [Claude Code MCP guide](https://code.claude.com/docs/en/mcp).
-
-You can also register it from a terminal with a compatible Claude Code CLI:
-
-~~~bash
-claude mcp add --web noxthira-uploader https://YOUR_DOMAIN/mcp/YOUR_MCP_PATH_SECRET
-~~~
-
-Current Anthropic documentation requires Claude Code v2.1.330+ on Pro, Max, or Ultra for --web (v2.1.332+ on Team/Enterprise). The account-level connector is what makes it available to cloud sessions.
-
-## 4. Connect your YouTube channel
-
-In Claude Code, call youtube_connect. Open the returned Google authorization URL, choose the channel, and approve access. Google redirects to /oauth/callback. Then call youtube_connection_status to confirm the channel name and ID.
-
-Credentials are encrypted in SQLite using TOKEN_ENCRYPTION_KEY. The database and uploaded files persist in the Docker volume.
-
-## 5. Publish a video from Claude Code Web
-
-A typical flow:
-
-1. Generate the final MP4 inside the Claude Code cloud workspace.
-2. Call youtube_create_upload_session with the file name, MIME type, exact file size, title, description, tags, category, and desired privacy status.
-3. Transfer the file using the returned one-time upload_url. For a resumable transfer, make the helper available in the workspace and run:
-
-~~~bash
-curl -fsSL https://raw.githubusercontent.com/ItsMeMal/Noxthira-Uploader/main/scripts/transfer_file.py -o /tmp/noxthira-transfer.py
-python3 /tmp/noxthira-transfer.py --url "UPLOAD_URL_FROM_MCP" --file "./final.mp4" --content-type "video/mp4"
-~~~
-
-4. Call youtube_start_upload with the returned upload_id.
-5. Poll youtube_upload_status until it reports complete. Use the returned YouTube URL.
-
-The helper checks the server's confirmed byte offset and retries failed chunks. The upload URL is single-use and expires after UPLOAD_SESSION_TTL_MINUTES.
-
-For a scheduled video, supply publish_at as a future ISO 8601 datetime with an explicit timezone, for example 2027-01-05T19:00:00+07:00. YouTube requires scheduled videos to be private until publication.
-
-## MCP tools
+## Available MCP tools
 
 | Tool | Purpose |
 | --- | --- |
-| youtube_connect | Start Google OAuth connection |
-| youtube_connection_status | Check channel connection |
-| youtube_channel_info | Read channel information |
-| youtube_create_upload_session | Create a one-time resumable video transfer URL |
-| youtube_start_upload | Start the server-to-YouTube resumable upload |
-| youtube_upload_status | Read transfer and YouTube upload status |
-| youtube_list_videos | List recent channel uploads |
-| youtube_update_video | Update video metadata and visibility |
-| youtube_create_thumbnail_session | Create a thumbnail transfer URL |
-| youtube_set_thumbnail | Apply an uploaded thumbnail |
-| youtube_recent_upload_sessions | Inspect recent transfer jobs |
-| youtube_disconnect | Remove locally stored OAuth credentials |
+| `youtube_connect` | Show one-time Google OAuth setup instructions |
+| `youtube_connection_status` | Verify credentials and channel access |
+| `youtube_channel_info` | Read channel details and statistics |
+| `youtube_upload_video` | Start a resumable upload from the workspace |
+| `youtube_upload_status` | Check progress and retrieve the verified video URL |
+| `youtube_resume_upload` | Resume an interrupted upload session |
+| `youtube_list_videos` | List recent channel uploads |
+| `youtube_update_video` | Update metadata and visibility |
+| `youtube_set_thumbnail` | Upload a JPEG or PNG thumbnail |
 
-## Configuration
+Skills are also included: `/noxthira-uploader:publish-video` and `/noxthira-uploader:manage-youtube`.
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| APP_BASE_URL | http://localhost:8000 | Public HTTPS service origin |
-| MCP_PATH_SECRET | required | Secret path segment for the MCP endpoint |
-| TOKEN_ENCRYPTION_KEY | required to connect | Fernet key used to encrypt OAuth credentials |
-| GOOGLE_CLIENT_ID | empty | Google OAuth client ID |
-| GOOGLE_CLIENT_SECRET | empty | Google OAuth client secret |
-| GOOGLE_REDIRECT_URI | localhost callback | Exact registered OAuth callback |
-| DATABASE_PATH | ./data/noxthira-uploader.sqlite3 | SQLite database path |
-| UPLOAD_DIR | ./data/uploads | Temporary upload storage |
-| MAX_VIDEO_SIZE_BYTES | 25 GiB | Maximum video transfer size |
-| MAX_THUMBNAIL_SIZE_BYTES | 2 MiB | Maximum thumbnail transfer size |
-| UPLOAD_SESSION_TTL_MINUTES | 120 | Lifetime of a one-time upload URL |
-| UPLOAD_CHUNK_SIZE_BYTES | 8 MiB | YouTube resumable-upload chunk size; use a multiple of 256 KiB |
+## Updates
 
-## Security notes
+When installed through the GitHub marketplace, update Noxthira Uploader from Claude's plugin manager. The marketplace tracks this repository, and each release updates the plugin's version in both `.claude-plugin/marketplace.json` and `plugins/noxthira-uploader/.claude-plugin/plugin.json`.
 
-- Keep .env, the MCP endpoint URL, database volume, and backups private.
-- The MCP path secret is a bearer credential embedded in the URL. Anyone who obtains it can use the tools on this instance.
-- The upload URL token is random, single-use, size-limited, and expires automatically.
-- Google OAuth tokens are encrypted at rest. Back up TOKEN_ENCRYPTION_KEY separately from the database.
-- The server does not expose an arbitrary filesystem path tool.
-- Video publication defaults to **private**. Set public or unlisted only when explicitly requested.
-- Do not put credentials in GitHub, prompts, or generated logs.
-- youtube_disconnect removes local credentials. To fully revoke consent, also remove the app from your Google Account security settings.
+The plugin stores resumable job state under Claude's `CLAUDE_PLUGIN_DATA` directory, which is preserved across plugin updates. Do not remove the plugin's data directory if you need to keep an interrupted upload session.
 
-## Development
+## Development and validation
+
+No packages need to be installed to run the plugin MCP server. It uses Node.js built-ins and the Claude Code MCP stdio protocol.
 
 ~~~bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e ".[dev]"
-ruff check .
-pytest
+node --check plugins/noxthira-uploader/server/index.mjs
+node --check plugins/noxthira-uploader/scripts/google-oauth-setup.mjs
+node --test plugins/noxthira-uploader/tests/*.test.mjs
 ~~~
 
-Run locally after configuring .env:
+To verify the plugin in Claude Code locally, run:
 
 ~~~bash
-python -m noxthira_uploader
+claude plugin validate ./plugins/noxthira-uploader
 ~~~
 
-The MCP endpoint uses Streamable HTTP. The HTTP upload and OAuth callback endpoints share the same process.
+## Security
 
-## Updating
-
-~~~bash
-cd Noxthira-Uploader
-git pull --ff-only
-docker compose up -d --build
-~~~
-
-Back up the Docker volume before major upgrades. Never replace TOKEN_ENCRYPTION_KEY during an update unless you intentionally want to disconnect and re-authorize the channel.
+- OAuth client ID, client secret, and refresh token are declared as sensitive plugin settings.
+- The bundled MCP process never logs OAuth credentials or access tokens.
+- Video paths are restricted to the active Claude Code workspace.
+- Upload jobs and resumable session URLs are stored under Claude's plugin data directory with user-only file permissions where supported.
+- Video uploads default to private.
+- The plugin offers no delete-video operation.
+- YouTube's `youtube.force-ssl` scope is broad. Only connect a channel you control, and remove the plugin's Google access from your Google Account settings if you no longer trust it.
 
 ## License
 

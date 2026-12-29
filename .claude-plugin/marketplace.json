@@ -1,0 +1,21 @@
+{
+  "name": "noxthira-marketplace",
+  "owner": {
+    "name": "ItsMeMal",
+    "url": "https://github.com/ItsMeMal"
+  },
+  "metadata": {
+    "description": "Personal Claude Code plugins by ItsMeMal.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "noxthira-uploader",
+      "source": "./plugins/noxthira-uploader",
+      "description": "Upload and manage YouTube videos directly from Claude Code sessions.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "tags": ["youtube", "video", "uploader", "publishing", "mcp"]
+    }
+  ]
+}

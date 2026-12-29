@@ -1,14 +1,10 @@
 # Changelog
 
-All notable changes to Noxthira Uploader are documented here.
+## 0.1.0 - 2026-12-30
 
-## [0.1.0] - 2026-12-30
-
-### Added
-- Initial self-hosted Remote MCP server for YouTube publishing.
-- Google OAuth 2.0 connection with encrypted credential storage.
-- Resumable chunked transfer from Claude Code workspaces.
-- Resumable video upload through YouTube Data API v3.
-- Private-by-default publishing and optional scheduled publication.
-- Channel information, video listing, metadata updates, and thumbnail publishing.
-- Docker Compose deployment, CI, Dependabot, and setup documentation.
+- Initial Noxthira Uploader Claude Code plugin.
+- Bundled local MCP server using Node.js built-ins.
+- Direct YouTube resumable upload from a Claude Code workspace.
+- Google OAuth credentials stored as sensitive plugin settings.
+- Upload progress, resume, channel information, video listing, metadata updates, and thumbnail publishing.
+- GitHub plugin marketplace and CI packaging.
